@@ -512,14 +512,18 @@ namespace Org.OpenAPITools.Client
                 // ------- create RSACryptoServiceProvider instance and initialize with public key -----
                 RSACryptoServiceProvider RSA = new RSACryptoServiceProvider();
                 RSAParameters RSAparams = new RSAParameters();
+                // GetIntegerSize strips leading zero bytes, but ImportParameters requires D to be as long as the
+                // modulus and P, Q, DP, DQ and InverseQ to be half as long, so restore the zeros of shorter values.
+                int modulusLength = MODULUS.Length;
+                int halfModulusLength = (modulusLength + 1) / 2;
                 RSAparams.Modulus = MODULUS;
                 RSAparams.Exponent = E;
-                RSAparams.D = D;
-                RSAparams.P = P;
-                RSAparams.Q = Q;
-                RSAparams.DP = DP;
-                RSAparams.DQ = DQ;
-                RSAparams.InverseQ = IQ;
+                RSAparams.D = PadLeft(D, modulusLength);
+                RSAparams.P = PadLeft(P, halfModulusLength);
+                RSAparams.Q = PadLeft(Q, halfModulusLength);
+                RSAparams.DP = PadLeft(DP, halfModulusLength);
+                RSAparams.DQ = PadLeft(DQ, halfModulusLength);
+                RSAparams.InverseQ = PadLeft(IQ, halfModulusLength);
                 RSA.ImportParameters(RSAparams);
                 return RSA;
             }
@@ -531,6 +535,17 @@ namespace Org.OpenAPITools.Client
             {
                 binr.Close();
             }
+        }
+
+        private static byte[] PadLeft(byte[] value, int length)
+        {
+            if (value.Length >= length)
+            {
+                return value;
+            }
+            byte[] padded = new byte[length];
+            Buffer.BlockCopy(value, 0, padded, length - value.Length, value.Length);
+            return padded;
         }
 
         private int GetIntegerSize(BinaryReader binr)

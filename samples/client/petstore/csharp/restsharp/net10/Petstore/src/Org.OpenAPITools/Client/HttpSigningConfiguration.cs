@@ -340,6 +340,10 @@ namespace Org.OpenAPITools.Client
                 throw new Exception("No API key has been provided.");
             }
             RSA rsa = GetRSAProviderFromPemFile(KeyString, KeyPassPhrase);
+            if (rsa == null)
+            {
+                throw new Exception("Unable to parse the RSA private key. Make sure it is a valid PEM encoded RSA private key and, if it is encrypted, that KeyPassPhrase is correct.");
+            }
             if (SigningAlgorithm == "RSASSA-PSS")
             {
                 var signedbytes = rsa.SignHash(stringToSign, HashAlgorithm, RSASignaturePadding.Pss);
@@ -624,14 +628,18 @@ namespace Org.OpenAPITools.Client
                 // ------- create RSACryptoServiceProvider instance and initialize with public key -----
                 RSACryptoServiceProvider RSA = new RSACryptoServiceProvider();
                 RSAParameters RSAparams = new RSAParameters();
+                // GetIntegerSize strips leading zero bytes, but ImportParameters requires D to be as long as the
+                // modulus and P, Q, DP, DQ and InverseQ to be half as long, so restore the zeros of shorter values.
+                int modulusLength = bytesModulus.Length;
+                int halfModulusLength = (modulusLength + 1) / 2;
                 RSAparams.Modulus = bytesModulus;
                 RSAparams.Exponent = bytesE;
-                RSAparams.D = bytesD;
-                RSAparams.P = bytesP;
-                RSAparams.Q = bytesQ;
-                RSAparams.DP = bytesDP;
-                RSAparams.DQ = bytesDQ;
-                RSAparams.InverseQ = bytesIQ;
+                RSAparams.D = PadLeft(bytesD, modulusLength);
+                RSAparams.P = PadLeft(bytesP, halfModulusLength);
+                RSAparams.Q = PadLeft(bytesQ, halfModulusLength);
+                RSAparams.DP = PadLeft(bytesDP, halfModulusLength);
+                RSAparams.DQ = PadLeft(bytesDQ, halfModulusLength);
+                RSAparams.InverseQ = PadLeft(bytesIQ, halfModulusLength);
                 RSA.ImportParameters(RSAparams);
                 return RSA;
             }
@@ -643,6 +651,17 @@ namespace Org.OpenAPITools.Client
             {
                 binr.Close();
             }
+        }
+
+        private static byte[] PadLeft(byte[] value, int length)
+        {
+            if (value.Length >= length)
+            {
+                return value;
+            }
+            byte[] padded = new byte[length];
+            Buffer.BlockCopy(value, 0, padded, length - value.Length, value.Length);
+            return padded;
         }
 
         private int GetIntegerSize(BinaryReader binr)
